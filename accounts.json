@@ -24,6 +24,19 @@
         "iv": "D2Wd2RwwGLa03x5G",
         "ct": "9DZ+1pWnFt9FRF7I9BgwCZkNvLfMno1kanya2wK4sYLhHnfJLXgr5rcbED6rFedlxn3hgeM7dW8sQPqpyopxmQWKlGtv"
       }
+    },
+    "neel_2122": {
+      "name": "NEEL",
+      "salt": "65Wpr26QQWukbJmY7JsSAA==",
+      "iter": 250000,
+      "vault": {
+        "iv": "RhYxO12w1Qz+GgXG",
+        "ct": "hfoEzTajeg5EeoLDA9IJHSrbThqVzuzu2GPAvNA77Kkrkmsn5UWrXL978cIiFApQje1zrp2mjtq5RHIp3r+jJiNUtIqH8GKqe5oFtuj2z9tcKM6C7K78U1zDPTA9OJAa9DIzCS0hHhuYmPs9LtaGG0S80Ctgjp/AIsV6KtN/bmM5Kf9wMwlizo0Aet/48Lk3zHxrSigLCaZCpyVsE4aTWgJM68rg5MIgodQ4En4="
+      },
+      "adminWrap": {
+        "iv": "j/cUALouvhgEgsKO",
+        "ct": "Bd9ZvvW1tfq3s14oKx1haFSbGTOgKbEygUkc8iJDKJyBgN05XSBjosI6TJoDLZpNnb74QCWD0h0Dcyxd08PvS6VXHqqg"
+      }
     }
   }
 }
