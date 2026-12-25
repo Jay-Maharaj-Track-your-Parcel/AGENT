@@ -1,3 +1,9 @@
 {
-  "rows": []
+  "rows": [
+    {
+      "country": "Uk",
+      "rate": 500,
+      "min": 999
+    }
+  ]
 }
