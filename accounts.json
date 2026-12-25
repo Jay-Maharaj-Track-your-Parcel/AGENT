@@ -11,19 +11,5 @@
       "ct": "o8PSYsPkMAwz8zP2G1Bs27Sc9Yv1qd8/Ez4vnGmMi9ALTDcJsGor09cpqSFnJIP2D6Vp9A64J01Isyh9MWTfXQLRiV88Ov2icG2qGJBmLdFKO0J0H5QiYynzLhSCXSgzL8jHU+t/7sTtnw3ExUM1vWXslm90KyeqzQ=="
     }
   },
-  "accounts": {
-    "neel_0999": {
-      "name": "NEEL PATEL",
-      "salt": "jrATI8Y03yVvi6R+MYVFIw==",
-      "iter": 250000,
-      "vault": {
-        "iv": "/fT/o26mnPq+cOwO",
-        "ct": "lrH5atSeZM7legao8xfWKiTyLZWmMV9HUZY2Ioztv238+a6WwYUIhMhimvz2SDHP8RcNpxJA9oGAkl//xAAhAU74VxFI5Unnk9jUXKb1VBqAQLGmt4UK2JGu1iVBQ7wOlyWaX2dYSmD1sV4ZnUR21o0F5uhHmH44qsd+0gtB1LTH5UEmpQD9NapDbe+20H5lkpUGvyXitEJRpTYHFZDD2ytn2zCJju2pk18DPzo="
-      },
-      "adminWrap": {
-        "iv": "D2Wd2RwwGLa03x5G",
-        "ct": "9DZ+1pWnFt9FRF7I9BgwCZkNvLfMno1kanya2wK4sYLhHnfJLXgr5rcbED6rFedlxn3hgeM7dW8sQPqpyopxmQWKlGtv"
-      }
-    }
-  }
+  "accounts": {}
 }
