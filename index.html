@@ -131,7 +131,7 @@ summary{cursor:pointer;font-weight:600;color:var(--blue)}
 <div class="msg" id="bmsg" aria-live="polite"></div>
 </form>
 </div>
-<div id="phist" hidden><h1>My bookings</h1><div class="panel" id="hlist"></div></div>
+<div id="phist" hidden><h1>My bookings</h1><input id="hq" placeholder="Search by number, name or mobile" style="margin-bottom:6px"><div id="hlist"></div></div>
 </div>
 </main>
 
@@ -780,23 +780,47 @@ function tab(n){
 $("tnew").onclick=()=>tab("new");$("thist").onclick=()=>tab("hist");
 
 /* ---------- my bookings (encrypted, per account) ---------- */
+function bookingCard(h){
+  const d=document.createElement("div");
+  d.style.cssText="padding:12px 14px;border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px;margin-top:10px";
+  const top=document.createElement("div");top.style.cssText="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline";
+  const b=document.createElement("b");b.style.fontSize="1.05rem";b.textContent=h.t;
+  const dt=document.createElement("span");dt.className="note";dt.style.margin="0";dt.textContent=h.d||"";
+  top.append(b,dt);d.append(top);
+  const line=(label,text,bold)=>{if(!text)return null;const p=document.createElement("div");p.style.cssText="font-size:.9rem;margin-top:5px;"+(bold?"font-weight:600":"color:var(--mute)");p.textContent=(label?label+": ":"")+text;d.append(p);return p};
+  const s=h.s||{},r=h.r||{};
+  const sp=document.createElement("div");sp.style.cssText="font-size:.95rem;margin-top:6px;font-weight:600";
+  sp.append(document.createTextNode((s.name||h.sn||"")));
+  if(s.mob){sp.append(document.createTextNode(" \u00b7 "));const a=document.createElement("a");a.href="tel:+91"+s.mob;a.textContent=s.mob;a.style.color="inherit";sp.append(a)}
+  d.append(sp);
+  const addr=(o)=>[o.addr,o.city,o.state,o.country,(o.pin||o.zip)].filter(Boolean).join(", ");
+  line("Pickup",addr(s));
+  if(s.email)line("Email",s.email);
+  const rn=(r.name||h.rn||"");
+  line("Delivery",[rn,addr(r)].filter(Boolean).join(", ")+(r.mob?". ("+r.mob+")":""));
+  if(!r.country&&h.rc)line("Country",h.rc);
+  const items=(h.items||[]).map(i=>i.name+" x"+i.qty+(i.hsn?" (HSN "+i.hsn+")":"")).join(", ");
+  line("Items",items);
+  const dims=h.dim?(h.dim.join(" x ")+" cm"):"";
+  line("",[h.w+" kg",dims,(h.ty||"")].filter(Boolean).join(" \u00b7 ")+(h.a?" \u00b7 INR "+h.a:""));
+  return d;
+}
+function showBookings(box,list,q){
+  box.textContent="";q=(q||"").trim().toLowerCase();
+  const rows=list.slice().reverse().filter(h=>!q||JSON.stringify(h).toLowerCase().includes(q));
+  if(!rows.length){box.textContent=q?"No booking matches your search.":"No bookings yet.";return}
+  rows.forEach(h=>box.append(bookingCard(h)));
+}
+let HIST=[];
 async function loadHist(){
   const box=$("hlist");box.textContent="Loading...";
   try{
     const f=await gh("data/"+S.id+".json");
-    if(!f){box.textContent="No bookings yet.";return}
-    const list=await unseal(await dataKey(S.dk),f.data);
-    box.textContent="";
-    if(!list.length){box.textContent="No bookings yet.";return}
-    list.slice().reverse().forEach(h=>{
-      const d=document.createElement("div");d.style.cssText="padding:9px 0;border-top:1px solid var(--line)";
-      const b=document.createElement("b");b.textContent=h.t;
-      const s=document.createElement("div");s.className="note";
-      s.textContent=h.d+" | "+h.sn+" to "+h.rn+", "+h.rc+" | "+h.w+" kg | INR "+(h.a||"-");
-      d.append(b,s);box.append(d);
-    });
+    HIST=f?await unseal(await dataKey(S.dk),f.data):[];
+    showBookings(box,HIST,$("hq").value);
   }catch(e){box.textContent="Could not load bookings: "+e.message}
 }
+$("hq").addEventListener("input",()=>showBookings($("hlist"),HIST,$("hq").value));
 async function saveHist(entry){
   const key=await dataKey(S.dk);
   for(let i=0;i<3;i++){
@@ -929,7 +953,7 @@ $("bf").addEventListener("submit",async e=>{
     $("dwa").href="https://wa.me/91"+b.sender.mob10+"?text="+encodeURIComponent(t);
     $("done").hidden=false;$("bf").hidden=true;window.scrollTo(0,0);
     msg("bmsg","");dl.click();
-    try{await saveHist({t:b.tracking,d:b.date,sn:b.sender.name,rn:b.recv.name,rc:b.recv.country,w:b.weight,a:b.amount,q:b.totalQty,ty:b.type})}
+    try{await saveHist({t:b.tracking,d:b.date,sn:b.sender.name,rn:b.recv.name,rc:b.recv.country,w:b.weight,a:b.amount,q:b.totalQty,ty:b.type,cw:b.cw,dim:[b.L,b.W,b.H],s:{name:b.sender.name,mob:b.sender.mob10,email:b.sender.email,addr:b.sender.addr,city:b.sender.city,state:b.sender.state,pin:b.sender.pin},r:{name:b.recv.name,mob:b.recv.mob,addr:b.recv.addr,city:b.recv.city,state:b.recv.state,country:b.recv.country,zip:b.recv.zip},items:b.items.map(i=>({name:i.name,qty:i.qty,val:i.val,hsn:i.hsn}))})}
     catch(he){msg("bmsg","Booking done, but it could not be added to My bookings: "+he.message,1)}
   }catch(err){msg("bmsg",err.message,1)}finally{btn.disabled=false}
 });

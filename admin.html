@@ -94,6 +94,7 @@ summary{cursor:pointer;font-weight:600;color:var(--blue)}
 
 <section class="panel" id="vpanel" hidden>
 <h2 id="vtitle">Bookings</h2>
+<input id="vq" placeholder="Search by number, name or mobile">
 <div id="vlist"></div>
 </section>
 
@@ -254,22 +255,49 @@ async function delAcc(id){
     renderAccounts();msg("lmsg2","Account "+id+" deleted. If you think its password is known to someone you do not trust, create a new GitHub token.");
   }catch(e){msg("lmsg2","Failed: "+e.message,1)}
 }
+function bookingCard(h){
+  const d=document.createElement("div");
+  d.style.cssText="padding:12px 14px;border:1px solid var(--line);border-left:5px solid var(--red);border-radius:10px;margin-top:10px";
+  const top=document.createElement("div");top.style.cssText="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline";
+  const b=document.createElement("b");b.style.fontSize="1.05rem";b.textContent=h.t;
+  const dt=document.createElement("span");dt.className="note";dt.style.margin="0";dt.textContent=h.d||"";
+  top.append(b,dt);d.append(top);
+  const line=(label,text,bold)=>{if(!text)return null;const p=document.createElement("div");p.style.cssText="font-size:.9rem;margin-top:5px;"+(bold?"font-weight:600":"color:var(--mute)");p.textContent=(label?label+": ":"")+text;d.append(p);return p};
+  const s=h.s||{},r=h.r||{};
+  const sp=document.createElement("div");sp.style.cssText="font-size:.95rem;margin-top:6px;font-weight:600";
+  sp.append(document.createTextNode((s.name||h.sn||"")));
+  if(s.mob){sp.append(document.createTextNode(" \u00b7 "));const a=document.createElement("a");a.href="tel:+91"+s.mob;a.textContent=s.mob;a.style.color="inherit";sp.append(a)}
+  d.append(sp);
+  const addr=(o)=>[o.addr,o.city,o.state,o.country,(o.pin||o.zip)].filter(Boolean).join(", ");
+  line("Pickup",addr(s));
+  if(s.email)line("Email",s.email);
+  const rn=(r.name||h.rn||"");
+  line("Delivery",[rn,addr(r)].filter(Boolean).join(", ")+(r.mob?". ("+r.mob+")":""));
+  if(!r.country&&h.rc)line("Country",h.rc);
+  const items=(h.items||[]).map(i=>i.name+" x"+i.qty+(i.hsn?" (HSN "+i.hsn+")":"")).join(", ");
+  line("Items",items);
+  const dims=h.dim?(h.dim.join(" x ")+" cm"):"";
+  line("",[h.w+" kg",dims,(h.ty||"")].filter(Boolean).join(" \u00b7 ")+(h.a?" \u00b7 INR "+h.a:""));
+  return d;
+}
+function showBookings(box,list,q){
+  box.textContent="";q=(q||"").trim().toLowerCase();
+  const rows=list.slice().reverse().filter(h=>!q||JSON.stringify(h).toLowerCase().includes(q));
+  if(!rows.length){box.textContent=q?"No booking matches your search.":"No bookings yet.";return}
+  rows.forEach(h=>box.append(bookingCard(h)));
+}
+let VLIST=[];
 async function viewBookings(id){
-  $("vpanel").hidden=false;$("vtitle").textContent="Bookings: "+id;const box=$("vlist");box.textContent="Loading...";
+  $("vpanel").hidden=false;$("vtitle").textContent="Bookings: "+id;const box=$("vlist");box.textContent="Loading...";$("vq").value="";VLIST=[];
   try{
     const w=await unseal(AK,ACC.accounts[id].adminWrap);
     const f=await gh("data/"+id+".json");
-    if(!f){box.textContent="No bookings yet.";return}
-    const list=await unseal(await dataKey(w.dk),f.data);box.textContent="";
-    if(!list.length){box.textContent="No bookings yet.";return}
-    list.slice().reverse().forEach(h=>{
-      const d=document.createElement("div");d.className="item";
-      const t=document.createElement("div"),b=document.createElement("b"),s=document.createElement("small");
-      b.textContent=h.t;s.textContent=h.d+" | "+h.sn+" to "+h.rn+", "+h.rc+" | "+h.w+" kg | INR "+(h.a||"-");t.append(b,s);d.append(t);box.append(d);
-    });
+    VLIST=f?await unseal(await dataKey(w.dk),f.data):[];
+    showBookings(box,VLIST,"");
     try{$("vpanel").scrollIntoView()}catch(_){}
   }catch(e){box.textContent="Could not load: "+e.message}
 }
+$("vq").addEventListener("input",()=>showBookings($("vlist"),VLIST,$("vq").value));
 /* rate card */
 function renderRC(){
   const box=$("rcbox");box.textContent="";
