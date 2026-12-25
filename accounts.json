@@ -1,0 +1,15 @@
+{
+  "repo": {
+    "o": "Jay-Maharaj-Track-your-Parcel",
+    "r": "AGENT"
+  },
+  "admin": {
+    "salt": "YOllFUq9YrEdSZjUIf4uvw==",
+    "iter": 250000,
+    "vault": {
+      "iv": "wfwP3RVMNLy8YHgt",
+      "ct": "yqpmq4L2v906VTLlgqTlp4G1AMx8aWEWUpa0xdn3Lpn51ibcg3o096+wq9CjZuJOVikQAFY6tOH64VmQ6sAbfe878kPmJeWlJlPIdSLeSSGvNP+tzG5ZpnMUW44sFtC6T7Cumc7KB46HTJA3kA00J7A8xIOaNau5pQ=="
+    }
+  },
+  "accounts": {}
+}
