@@ -4,6 +4,11 @@
       "country": "Uk",
       "rate": 500,
       "min": 999
+    },
+    {
+      "country": "Lu",
+      "rate": 500,
+      "min": 999
     }
   ]
 }
