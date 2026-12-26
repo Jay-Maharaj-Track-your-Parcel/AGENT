@@ -7,9 +7,19 @@
     "salt": "vItHp1hs5zygjwwxE3coEA==",
     "iter": 250000,
     "vault": {
-      "iv": "zRg8EFXZ912MTeYv",
-      "ct": "o8PSYsPkMAwz8zP2G1Bs27Sc9Yv1qd8/Ez4vnGmMi9ALTDcJsGor09cpqSFnJIP2D6Vp9A64J01Isyh9MWTfXQLRiV88Ov2icG2qGJBmLdFKO0J0H5QiYynzLhSCXSgzL8jHU+t/7sTtnw3ExUM1vWXslm90KyeqzQ=="
+      "iv": "RkfpA9gJt0GCq+Jw",
+      "ct": "hs52bpNBWEKThllNVGKOgU2+iFX6MrR7vHaUGVi4x6hE2dsVXalZqjpdMSjTIkSrMAugfi++41uotXYYeYISdLNCbPD3lBEtq9YCPEd1r/4ZDI4geNRZlL7HcWsaG9XT2ETykEkWmM0RyYtzClHIgUdxUk7bFUQPyw1XSzJwAxbKLZ1LuP3OHGwb1FdvJ76k5G3J/0h5sRTstnd785cmaE5cF00uM5AE7KcVMeGJSWmGHDMAYxJiMeeYW4FuUzPj5yluEYqSYhz7jhUld9XHgG0zCudWldW8E2PDr9fTwSpdxWxo0ovYrA1MqOabQvfGkD9tW+09Wk1vp4d9ZK6kXj3S7xGRzc9xyQbGwssLyBReuiyR1jP1HfFllvS14xZy/mv3bvOLSyfA1UTC/+qSmIlLyTu/q7vo1JwcVnHKM1aqbH+dVW6VUoKHROakR4A="
     }
   },
-  "accounts": {}
+  "accounts": {},
+  "pub": {
+    "crv": "P-256",
+    "ext": true,
+    "key_ops": [
+      "verify"
+    ],
+    "kty": "EC",
+    "x": "i-Iutg67OPg3fJZjn5uwJZTp7L5Y1mx8HUHwqeiqa50",
+    "y": "kJ2HbIETiLZh3PRS_P8fMo7YSS2jl_UI-BSYgVdQB7c"
+  }
 }
