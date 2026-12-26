@@ -11,7 +11,21 @@
       "ct": "hs52bpNBWEKThllNVGKOgU2+iFX6MrR7vHaUGVi4x6hE2dsVXalZqjpdMSjTIkSrMAugfi++41uotXYYeYISdLNCbPD3lBEtq9YCPEd1r/4ZDI4geNRZlL7HcWsaG9XT2ETykEkWmM0RyYtzClHIgUdxUk7bFUQPyw1XSzJwAxbKLZ1LuP3OHGwb1FdvJ76k5G3J/0h5sRTstnd785cmaE5cF00uM5AE7KcVMeGJSWmGHDMAYxJiMeeYW4FuUzPj5yluEYqSYhz7jhUld9XHgG0zCudWldW8E2PDr9fTwSpdxWxo0ovYrA1MqOabQvfGkD9tW+09Wk1vp4d9ZK6kXj3S7xGRzc9xyQbGwssLyBReuiyR1jP1HfFllvS14xZy/mv3bvOLSyfA1UTC/+qSmIlLyTu/q7vo1JwcVnHKM1aqbH+dVW6VUoKHROakR4A="
     }
   },
-  "accounts": {},
+  "accounts": {
+    "neel_2122": {
+      "name": "NEEL PATEL",
+      "salt": "j/2KMzNS300YE0VQGsY5xA==",
+      "iter": 250000,
+      "vault": {
+        "iv": "pW4hAZrHdt+TW9Dc",
+        "ct": "erGwLqaE+Iz0wc//mvbD6z8h0Q+dk6j5QlkRkQ4t+EufbgDqDyr+csq+uFHqZ2Q7a98FsuqgJiMRdXuwbbDRd/B0wGD9SQgwxiI/H6ofn+E1UQFvQ+IYfi03AcilPMhmPk6y4+Bx//eLsrDh6UBbuAUqDmHvl5fXE+BELM2qJXcsXbIDAEsZ7HuThwcTutwwUH/lt7XYEjygKOsmr1RUKed38EWEmWd9NeknsUU="
+      },
+      "adminWrap": {
+        "iv": "BhP1KMvxRXggoPrO",
+        "ct": "Ez01phDD1ArnHDEIn/61j7kpvuY75/oNO0utpuCQ9OhQg8rvdwuW/T8fHl0Ce/axTAZFXUoEWOSXuNMNgnrN4wivt7Wy"
+      }
+    }
+  },
   "pub": {
     "crv": "P-256",
     "ext": true,
