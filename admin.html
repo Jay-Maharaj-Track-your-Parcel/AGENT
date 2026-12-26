@@ -128,6 +128,25 @@ async function kdf(pw,salt,iter){const m=await crypto.subtle.importKey("raw",te.
 async function seal(key,obj){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,te.encode(JSON.stringify(obj)));return {iv:b64(iv),ct:b64(new Uint8Array(ct))}}
 async function unseal(key,box){const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(box.iv)},key,unb64(box.ct));return JSON.parse(td.decode(pt))}
 const dataKey=raw=>crypto.subtle.importKey("raw",unb64(raw),"AES-GCM",false,["encrypt","decrypt"]);
+/* ---------- wallet helpers ---------- */
+const rid=()=>b64(crypto.getRandomValues(new Uint8Array(9))).replace(/[+/=]/g,"x");
+const r2=x=>Math.round(x*100)/100;
+const ECP={name:"ECDSA",namedCurve:"P-256"};
+const credMsg=e=>te.encode("credit|"+e.acct+"|"+e.amt+"|"+e.t+"|"+e.id);
+async function walletState(list,pubJwk){
+  let bal=0,bad=0;const ok=[];
+  const pk=pubJwk?await crypto.subtle.importKey("jwk",pubJwk,ECP,false,["verify"]):null;
+  for(const e of list){
+    if(e.type==="credit"){
+      let v=false;
+      if(pk){try{v=await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},pk,unb64(e.sig),credMsg(e))}catch(_){v=false}}
+      ok.push(v);if(v)bal+=e.amt;else bad++;
+    }else{ok.push(true);bal-=e.amt}
+  }
+  return {bal:r2(bal),bad,ok};
+}
+async function genKeys(){const kp=await crypto.subtle.generateKey(ECP,true,["sign","verify"]);return {pub:await crypto.subtle.exportKey("jwk",kp.publicKey),priv:await crypto.subtle.exportKey("jwk",kp.privateKey)}}
+let WS={};
 /* ---------- GitHub ---------- */
 let S=null,AK=null,ACC=null,asha=null,RC=[],rcSha=null,cfgSha=null;
 const dec=b=>decodeURIComponent(escape(atob(b.replace(/\n/g,""))));
@@ -168,7 +187,8 @@ $("mk").onclick=async()=>{
   S={o,r,token:t};msg("setmsg","Creating... (a few seconds)");$("mk").disabled=true;
   try{
     const salt=crypto.getRandomValues(new Uint8Array(16));AK=await kdf(p1,salt,ITER);
-    ACC={repo:{o,r},admin:{salt:b64(salt),iter:ITER,vault:await seal(AK,{token:t})},accounts:{}};
+    const K=await genKeys();S.priv=K.priv;
+    ACC={repo:{o,r},pub:K.pub,admin:{salt:b64(salt),iter:ITER,vault:await seal(AK,{token:t,priv:K.priv})},accounts:{}};
     let x=await put("accounts.json",ACC,null,"Setup");
     if(x.status===401||x.status===403||x.status===404)throw new Error("Token or repository name is wrong, or the token has no write permission.");
     if(!x.ok&&x.status!==422)throw new Error("GitHub error "+x.status);
@@ -187,7 +207,7 @@ $("lf").addEventListener("submit",async e=>{
     const A=await publicAccounts();if(!A||!A.admin)throw new Error("Could not load the booking system. Try again in a minute.");
     AK=await kdf(pw,unb64(A.admin.salt),A.admin.iter);
     let v;try{v=await unseal(AK,A.admin.vault)}catch(_){throw new Error("Wrong admin password.")}
-    S={o:A.repo.o,r:A.repo.r,token:v.token};
+    S={o:A.repo.o,r:A.repo.r,token:v.token,priv:v.priv||null};
     localStorage.setItem("jmbA",JSON.stringify({o:S.o,r:S.r}));
     $("login").hidden=true;$("lp").value="";await enter();
   }catch(err){AK=null;S=null;msg("lmsg",err.message,1)}finally{$("lb").disabled=false}
@@ -195,6 +215,7 @@ $("lf").addEventListener("submit",async e=>{
 $("logout").onclick=()=>location.reload();
 async function enter(){
   const a=await gh("accounts.json");ACC=a.data;asha=a.sha;ACC.accounts=ACC.accounts||{};
+  if(!ACC.pub||!S.priv){const K=await genKeys();ACC.pub=K.pub;S.priv=K.priv;ACC.admin.vault=await seal(AK,{token:S.token,priv:K.priv});await saveAcc("Wallet keys")}
   const r=await gh("rates.json");RC=(r&&r.data.rows)||[];rcSha=r?r.sha:null;
   const c=await gh("config.json");$("turl").value=(c&&c.data.trackUrl)||"";cfgSha=c?c.sha:null;
   $("app").hidden=false;renderAccounts();renderRC();
@@ -218,16 +239,18 @@ $("a_mk").onclick=async()=>{
   }catch(e){delete ACC.accounts[id];msg("amsg",e.message,1)}finally{$("a_mk").disabled=false}
 };
 function renderAccounts(){
-  const box=$("alist");box.textContent="";
+  const box=$("alist");box.textContent="";WS={};
   const ids=Object.keys(ACC.accounts);
   if(!ids.length){box.textContent="No accounts yet.";return}
   ids.forEach(id=>{
     const a=ACC.accounts[id],row=document.createElement("div");row.className="item";
     const t=document.createElement("div"),b=document.createElement("b"),s=document.createElement("small");
-    b.textContent=id;s.textContent=a.name;t.append(b,s);
+    b.textContent=id;s.textContent=a.name;const ws=document.createElement("small");ws.textContent="Wallet: ...";WS[id]=ws;t.append(b,s,ws);
     const mkb=(txt,fn)=>{const x=document.createElement("button");x.type="button";x.className="alt";x.textContent=txt;x.onclick=()=>fn(x);return x};
     const act=document.createElement("div");act.className="row";
     act.append(
+      mkb("Recharge",()=>recharge(id)),
+      mkb("Wallet",()=>viewWallet(id)),
       mkb("Bookings",()=>viewBookings(id)),
       mkb("Reset password",async x=>{
         const pw=prompt("New password for "+id+" (min 10 characters). Leave empty to generate one.")
@@ -238,6 +261,7 @@ function renderAccounts(){
     );
     row.append(t,act);box.append(row);
   });
+  refreshBalances();
 }
 async function resetPw(id,pw){
   if(pw.length<10){msg("lmsg2","Password must be at least 10 characters.",1);return}
@@ -251,7 +275,7 @@ async function resetPw(id,pw){
 async function delAcc(id){
   try{
     delete ACC.accounts[id];await saveAcc("Delete "+id);
-    const f=await gh("data/"+id+".json");if(f)await del("data/"+id+".json",f.sha,"Delete data "+id);
+    for(const p of ["data/","wallet/"]){const f=await gh(p+id+".json");if(f)await del(p+id+".json",f.sha,"Delete "+p+id)}
     renderAccounts();msg("lmsg2","Account "+id+" deleted. If you think its password is known to someone you do not trust, create a new GitHub token.");
   }catch(e){msg("lmsg2","Failed: "+e.message,1)}
 }
@@ -288,7 +312,7 @@ function showBookings(box,list,q){
 }
 let VLIST=[];
 async function viewBookings(id){
-  $("vpanel").hidden=false;$("vtitle").textContent="Bookings: "+id;const box=$("vlist");box.textContent="Loading...";$("vq").value="";VLIST=[];
+  $("vpanel").hidden=false;$("vq").hidden=false;$("vtitle").textContent="Bookings: "+id;const box=$("vlist");box.textContent="Loading...";$("vq").value="";VLIST=[];
   try{
     const w=await unseal(AK,ACC.accounts[id].adminWrap);
     const f=await gh("data/"+id+".json");
@@ -298,6 +322,64 @@ async function viewBookings(id){
   }catch(e){box.textContent="Could not load: "+e.message}
 }
 $("vq").addEventListener("input",()=>showBookings($("vlist"),VLIST,$("vq").value));
+/* wallet (admin side): credits are signed with the admin key, so only the admin can add money */
+async function adminWallet(id){
+  const w=await unseal(AK,ACC.accounts[id].adminWrap);const key=await dataKey(w.dk);
+  const f=await gh("wallet/"+id+".json");
+  return {key,sha:f?f.sha:null,list:f?await unseal(key,f.data):[]};
+}
+async function refreshBalances(){
+  for(const id of Object.keys(ACC.accounts)){
+    try{const w=await adminWallet(id),st=await walletState(w.list,ACC.pub);
+      if(WS[id])WS[id].textContent="Wallet: INR "+st.bal.toFixed(2)+(st.bad?" (unverified entries: "+st.bad+")":"")}
+    catch(e){if(WS[id])WS[id].textContent="Wallet: could not load"}
+  }
+}
+async function recharge(id){
+  const v=prompt("Recharge amount (INR) for "+id+". This only adds money.");
+  if(v===null)return;
+  const amt=r2(parseFloat(v));
+  if(!(amt>0)||amt>10000000){msg("lmsg2","Enter an amount greater than 0.",1);return}
+  if(!confirm("Add INR "+amt.toFixed(2)+" to "+id+"?"))return;
+  try{
+    const sk=await crypto.subtle.importKey("jwk",S.priv,ECP,false,["sign"]);
+    for(let i=0;i<4;i++){
+      const w=await adminWallet(id);
+      const e={id:rid(),type:"credit",acct:id,amt,t:new Date().toISOString()};
+      e.sig=b64(new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},sk,credMsg(e))));
+      w.list.push(e);
+      const r=await put("wallet/"+id+".json",await seal(w.key,w.list),w.sha,"Recharge "+id);
+      if(r.ok){const st=await walletState(w.list,ACC.pub);msg("lmsg2","Recharged INR "+amt.toFixed(2)+" for "+id+". New balance: INR "+st.bal.toFixed(2));refreshBalances();return}
+      if(r.status!==409&&r.status!==422)throw new Error("GitHub error "+r.status);
+    }
+    throw new Error("Please try again.");
+  }catch(e){msg("lmsg2","Recharge failed: "+e.message,1)}
+}
+async function viewWallet(id){
+  $("vpanel").hidden=false;$("vtitle").textContent="Wallet: "+id;$("vq").hidden=true;
+  const box=$("vlist");box.textContent="Loading...";
+  try{
+    const w=await adminWallet(id),st=await walletState(w.list,ACC.pub);
+    const f=await gh("data/"+id+".json");const hist=f?await unseal(w.key,f.data):[];
+    const booked=r2(hist.reduce((a,h)=>a+(+h.a||0),0)),debits=r2(w.list.filter(e=>e.type==="debit").reduce((a,e)=>a+e.amt,0));
+    box.textContent="";
+    const h=document.createElement("div");h.style.cssText="font-size:1.3rem;font-weight:700";h.textContent="Balance: INR "+st.bal.toFixed(2);box.append(h);
+    const c=document.createElement("div");c.className="note";c.textContent="Booking amounts: INR "+booked.toFixed(2)+" | Wallet debits: INR "+debits.toFixed(2);box.append(c);
+    if(booked!==debits){const m=document.createElement("div");m.className="msg bad";m.textContent="These two totals do not match (difference INR "+Math.abs(r2(booked-debits)).toFixed(2)+"). Please check this account.";box.append(m)}
+    if(st.bad){const m=document.createElement("div");m.className="msg bad";m.textContent=st.bad+" credit entr"+(st.bad>1?"ies are":"y is")+" not signed by the admin and not counted.";box.append(m)}
+    if(!w.list.length){const n=document.createElement("div");n.className="note";n.textContent="No wallet entries yet.";box.append(n)}
+    w.list.map((e,i)=>({e,i})).reverse().forEach(({e,i})=>{
+      const row=document.createElement("div");row.className="item";
+      const l=document.createElement("div"),b=document.createElement("b"),s=document.createElement("small");
+      b.textContent=e.type==="credit"?"Recharge":"Booking "+(e.ref||"");
+      s.textContent=new Date(e.t).toLocaleString("en-IN",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"})+(st.ok[i]?"":" | NOT VERIFIED, not counted");
+      l.append(b,s);
+      const a=document.createElement("b");a.textContent=(e.type==="credit"?"+":"-")+" INR "+Number(e.amt).toFixed(2);
+      row.append(l,a);box.append(row);
+    });
+    try{$("vpanel").scrollIntoView()}catch(_){}
+  }catch(e){box.textContent="Could not load: "+e.message}
+}
 /* rate card */
 function renderRC(){
   const box=$("rcbox");box.textContent="";

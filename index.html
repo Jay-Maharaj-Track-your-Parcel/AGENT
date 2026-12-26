@@ -54,10 +54,11 @@ summary{cursor:pointer;font-weight:600;color:var(--blue)}
 
 <div id="app" hidden>
 <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:14px">
-<div><b id="who"></b></div>
-<div class="row"><button type="button" class="alt" id="tnew">New booking</button><button type="button" class="alt" id="thist">My bookings</button><button type="button" class="alt" id="logout">Log out</button></div>
+<div><b id="who"></b><div class="note" id="wbal" style="margin:2px 0 0"></div></div>
+<div class="row"><button type="button" class="alt" id="tnew">New booking</button><button type="button" class="alt" id="thist">My bookings</button><button type="button" class="alt" id="twal">Wallet</button><button type="button" class="alt" id="logout">Log out</button></div>
 </div>
 <div id="pnew"><h1>New booking</h1>
+<div class="panel" id="wlow" hidden style="border-color:var(--red)"><b>Wallet balance is finished.</b> You cannot book until the admin recharges your wallet.</div>
 <section class="panel done" id="done" hidden>
 <h2>Booking created</h2>
 <div class="big" id="dtrack"></div>
@@ -124,13 +125,14 @@ summary{cursor:pointer;font-weight:600;color:var(--blue)}
 </section>
 
 <section class="panel"><h2>Charges</h2>
-<div class="grid"><div><label for="amt">Booking amount (INR) - from rate card, you can change it</label><input id="amt" type="number" step="any" min="0" inputmode="decimal"></div></div>
+<div class="grid"><div><label for="amt">Booking amount (INR) - from the rate card</label><input id="amt" readonly inputmode="decimal"></div></div>
 </section>
 
 <button type="submit" id="bk" style="width:100%;font-size:1.05rem">Book and create PDF</button>
 <div class="msg" id="bmsg" aria-live="polite"></div>
 </form>
 </div>
+<div id="pwal" hidden><h1>Wallet</h1><div class="panel" id="wlist"></div></div>
 <div id="phist" hidden><h1>My bookings</h1><input id="hq" placeholder="Search by number, name or mobile" style="margin-bottom:6px"><div id="hlist"></div></div>
 </div>
 </main>
@@ -725,6 +727,24 @@ async function kdf(pw,salt,iter){const m=await crypto.subtle.importKey("raw",te.
 async function seal(key,obj){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,te.encode(JSON.stringify(obj)));return {iv:b64(iv),ct:b64(new Uint8Array(ct))}}
 async function unseal(key,box){const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(box.iv)},key,unb64(box.ct));return JSON.parse(td.decode(pt))}
 const dataKey=raw=>crypto.subtle.importKey("raw",unb64(raw),"AES-GCM",false,["encrypt","decrypt"]);
+/* ---------- wallet helpers ---------- */
+const rid=()=>b64(crypto.getRandomValues(new Uint8Array(9))).replace(/[+/=]/g,"x");
+const r2=x=>Math.round(x*100)/100;
+const ECP={name:"ECDSA",namedCurve:"P-256"};
+const credMsg=e=>te.encode("credit|"+e.acct+"|"+e.amt+"|"+e.t+"|"+e.id);
+async function walletState(list,pubJwk){
+  let bal=0,bad=0;const ok=[];
+  const pk=pubJwk?await crypto.subtle.importKey("jwk",pubJwk,ECP,false,["verify"]):null;
+  for(const e of list){
+    if(e.type==="credit"){
+      let v=false;
+      if(pk){try{v=await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},pk,unb64(e.sig),credMsg(e))}catch(_){v=false}}
+      ok.push(v);if(v)bal+=e.amt;else bad++;
+    }else{ok.push(true);bal-=e.amt}
+  }
+  return {bal:r2(bal),bad,ok};
+}
+
 
 /* ---------- session + GitHub ---------- */
 let S=null;try{S=JSON.parse(sessionStorage.getItem("jmS")||"null")}catch(_){}
@@ -754,7 +774,7 @@ const siteUrl=()=>String(CFG.trackUrl||"").trim();
 function showLogin(){S=null;sessionStorage.removeItem("jmS");$("login").hidden=false;$("app").hidden=true}
 function startApp(){
   $("login").hidden=true;$("app").hidden=false;$("who").textContent=S.name+" ("+S.id+")";
-  renderRates();if(!$("items").children.length)addItem();tab("new");
+  renderRates();if(!$("items").children.length)addItem();tab("new");loadWallet();
 }
 $("lf").addEventListener("submit",async e=>{
   e.preventDefault();
@@ -767,17 +787,63 @@ $("lf").addEventListener("submit",async e=>{
     const A=await r.json();const a=A.accounts&&A.accounts[id];
     if(!a)throw new Error("Wrong ID or password.");
     let v;try{v=await unseal(await kdf(pw,unb64(a.salt),a.iter),a.vault)}catch(_){throw new Error("Wrong ID or password.")}
-    S={id,name:a.name,token:v.token,dk:v.dk,o:A.repo.o,r:A.repo.r};
+    S={id,name:a.name,token:v.token,dk:v.dk,o:A.repo.o,r:A.repo.r,pub:A.pub||null};
     await loadAll();
     sessionStorage.setItem("jmS",JSON.stringify(S));$("lp").value="";msg("lmsg","");startApp();
   }catch(err){S=null;msg("lmsg",err.message,1)}finally{$("lb").disabled=false}
 });
 $("logout").onclick=()=>{showLogin();location.reload()};
 function tab(n){
-  $("pnew").hidden=n!=="new";$("phist").hidden=n!=="hist";
+  $("pnew").hidden=n!=="new";$("phist").hidden=n!=="hist";$("pwal").hidden=n!=="wal";
   if(n==="hist")loadHist();
+  if(n==="wal")loadWallet().then(renderWalletTab);
 }
-$("tnew").onclick=()=>tab("new");$("thist").onclick=()=>tab("hist");
+$("tnew").onclick=()=>tab("new");$("thist").onclick=()=>tab("hist");$("twal").onclick=()=>tab("wal");
+
+/* ---------- wallet (agent side) ---------- */
+let WAL={ready:false,bal:0,bad:0,list:[],ok:[]};
+async function loadWallet(){
+  try{
+    const f=await gh("wallet/"+S.id+".json");
+    const list=f?await unseal(await dataKey(S.dk),f.data):[];
+    const st=S.pub?await walletState(list,S.pub):{bal:0,bad:list.filter(e=>e.type==="credit").length,ok:list.map(e=>e.type!=="credit")};
+    WAL={ready:true,bal:st.bal,bad:st.bad,list,ok:st.ok};
+  }catch(e){WAL={ready:false,bal:0,bad:0,list:[],ok:[]}}
+  showWallet();
+}
+function showWallet(){
+  $("wbal").textContent=WAL.ready?("Wallet balance: INR "+WAL.bal.toFixed(2)):"Wallet: could not load";
+  $("wlow").hidden=!(WAL.ready&&WAL.bal<=0);
+}
+function renderWalletTab(){
+  const box=$("wlist");box.textContent="";
+  const h=document.createElement("div");h.style.cssText="font-size:1.3rem;font-weight:700;margin-bottom:6px";h.textContent="Balance: INR "+WAL.bal.toFixed(2);box.append(h);
+  if(WAL.bad){const w=document.createElement("div");w.className="msg bad";w.textContent=WAL.bad+" recharge entr"+(WAL.bad>1?"ies":"y")+" could not be verified and "+(WAL.bad>1?"are":"is")+" not counted. Please contact the admin.";box.append(w)}
+  if(!WAL.list.length){const n=document.createElement("div");n.className="note";n.textContent="No wallet entries yet. Ask the admin to recharge.";box.append(n);return}
+  WAL.list.map((e,i)=>({e,i})).reverse().forEach(({e,i})=>{
+    const row=document.createElement("div");row.style.cssText="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)";
+    const l=document.createElement("div"),b=document.createElement("b"),s=document.createElement("div");s.className="note";s.style.margin="0";
+    b.textContent=e.type==="credit"?"Recharge":"Booking "+(e.ref||"");
+    s.textContent=new Date(e.t).toLocaleString("en-IN",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"})+(WAL.ok[i]?"":" | not verified, not counted");
+    l.append(b,s);
+    const a=document.createElement("b");a.textContent=(e.type==="credit"?"+":"-")+" INR "+Number(e.amt).toFixed(2);a.style.color=e.type==="credit"?"var(--ok)":"var(--red)";
+    row.append(l,a);box.append(row);
+  });
+}
+async function walletDebit(amount,ref){
+  const key=await dataKey(S.dk);
+  for(let i=0;i<4;i++){
+    const f=await gh("wallet/"+S.id+".json");
+    const list=f?await unseal(key,f.data):[];
+    const st=S.pub?await walletState(list,S.pub):{bal:0};
+    if(st.bal<amount)throw new Error("Wallet balance is not enough. Please ask the admin to recharge.");
+    list.push({id:rid(),type:"debit",amt:amount,t:new Date().toISOString(),ref});
+    const r=await put("wallet/"+S.id+".json",await seal(key,list),f?f.sha:null,"Wallet "+ref);
+    if(r.ok){await loadWallet();return}
+    if(r.status!==409&&r.status!==422)throw new Error("GitHub error "+r.status);
+  }
+  throw new Error("Could not update the wallet. Please try again.");
+}
 
 /* ---------- my bookings (encrypted, per account) ---------- */
 function bookingCard(h){
@@ -868,8 +934,8 @@ function calc(){
   const vol=(L&&W&&H)?L*W*H/5000:0,cw=Math.ceil(Math.max(w||0,vol)*2)/2;
   const row=rows.find(x=>x.country&&x.country.trim().toLowerCase()===c);
   let info=cw?("Chargeable weight: "+cw+" kg (actual "+(w||0)+", volumetric "+vol.toFixed(2)+")"):"";
-  if(row&&cw){const a=Math.max(+row.min||0,Math.round(cw*(+row.rate||0)));info+=" | Rate card: INR "+row.rate+"/kg, min "+(row.min||0);if(!amountEdited)$("amt").value=a}
-  else if(cw&&c){info+=" | No rate for this country in the rate card"}
+  if(row&&cw){const a=Math.max(+row.min||0,Math.round(cw*(+row.rate||0)));info+=" | Rate card: INR "+row.rate+"/kg, min "+(row.min||0);$("amt").value=a;if(WAL.ready&&a>WAL.bal)info+=" | Wallet balance is not enough for this booking"}
+  else{$("amt").value="";if(cw&&c)info+=" | No rate for this country in the rate card"}
   $("calcinfo").textContent=info;return {vol,cw};
 }
 ["wt","L","W","H","r_country"].forEach(i=>$(i).addEventListener("input",calc));
@@ -914,6 +980,7 @@ function collect(){
     if(it.hsn&&!/^\d{4,8}$/.test(it.hsn))E(n+"HSN code must be 4 to 8 digits.");});
   if(!(b.weight>0))E("Enter the box weight in kg.");
   if(!(b.L>0&&b.W>0&&b.H>0))E("Enter the box length, width and height in cm.");
+  if(!(+b.amount>0))E("No rate found for this country and weight. Ask the admin to add the country to the rate card.");
   b.totalQty=b.items.reduce((a,i)=>a+i.qty,0);b.totalValue=b.items.reduce((a,i)=>a+i.qty*i.val,0);
   b.cw=calc().cw;
   b.date=new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"});
@@ -937,7 +1004,12 @@ async function nextSerial(){
 $("bf").addEventListener("submit",async e=>{
   e.preventDefault();const btn=$("bk");msg("bmsg","");
   try{
-    const b=collect();btn.disabled=true;msg("bmsg","Preparing documents...");
+    const b=collect();btn.disabled=true;msg("bmsg","Checking wallet...");
+    await loadWallet();
+    const amt=r2(+b.amount);b.amount=String(amt);
+    if(!WAL.ready)throw new Error("Could not read the wallet. Please try again.");
+    if(WAL.bal<amt)throw new Error("Wallet balance is not enough (INR "+WAL.bal.toFixed(2)+" available, INR "+amt.toFixed(2)+" needed). Please ask the admin to recharge.");
+    msg("bmsg","Preparing documents...");
     b.kyc={front:await loadImg($("k_front").files[0]),back:await loadImg($("k_back").files[0]),others:[]};
     for(const f of $("k_other").files)b.kyc.others.push(await loadImg(f));
     msg("bmsg","Creating tracking number...");
@@ -945,6 +1017,8 @@ $("bf").addEventListener("submit",async e=>{
     b.tracking="JMIC-"+new Date().getFullYear()+"-"+String(n).padStart(6,"0");
     b.logo=document.querySelector("header img").src;b.trackUrl=siteUrl();
     const doc=makePDF(window.jspdf.jsPDF,b);
+    msg("bmsg","Updating wallet...");
+    await walletDebit(amt,b.tracking);
     if(pdfUrl)URL.revokeObjectURL(pdfUrl);
     lastBlob=doc.output("blob");pdfUrl=URL.createObjectURL(lastBlob);
     const dl=$("dl");dl.href=pdfUrl;dl.download=b.tracking+".pdf";
@@ -955,7 +1029,7 @@ $("bf").addEventListener("submit",async e=>{
     msg("bmsg","");dl.click();
     try{await saveHist({t:b.tracking,d:b.date,sn:b.sender.name,rn:b.recv.name,rc:b.recv.country,w:b.weight,a:b.amount,q:b.totalQty,ty:b.type,cw:b.cw,dim:[b.L,b.W,b.H],s:{name:b.sender.name,mob:b.sender.mob10,email:b.sender.email,addr:b.sender.addr,city:b.sender.city,state:b.sender.state,pin:b.sender.pin},r:{name:b.recv.name,mob:b.recv.mob,addr:b.recv.addr,city:b.recv.city,state:b.recv.state,country:b.recv.country,zip:b.recv.zip},items:b.items.map(i=>({name:i.name,qty:i.qty,val:i.val,hsn:i.hsn}))})}
     catch(he){msg("bmsg","Booking done, but it could not be added to My bookings: "+he.message,1)}
-  }catch(err){msg("bmsg",err.message,1)}finally{btn.disabled=false}
+  }catch(err){msg("bmsg",err.message,1)}finally{btn.disabled=false;showWallet()}
 });
 $("newb").onclick=()=>{
   $("bf").reset();$("items").textContent="";addItem();amountEdited=false;$("calcinfo").textContent="";
